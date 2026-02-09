@@ -2,10 +2,29 @@
 services:
   telegram-immich-bot:
     container_name: telegram-immich-bot
+    env_file:
+      - .env
     environment:
-      - IMMICH_API_URL=https://immich.tld/api
-      - IMMICH_API_KEY=xxxxxxxxxx
-      - TELEGRAM_BOT_TOKEN=xxx:xxxxxxxxxxx
-      - ALLOWED_USER_IDS=xxxxxx
-      - TZ=Europe/Madrid
-    image: ghcr.io/myanesp/telegram-immich-bot
+      - TELEGRAM_API_URL=http://telegram-bot-api:8081/bot
+    image: ghcr.io/rgr4y/telegram-immich-bot
+    build:
+      context: .
+    restart: unless-stopped
+    depends_on:
+      - telegram-bot-api
+    volumes:
+      - ./telegram-bot-api-data:/var/lib/telegram-bot-api
+
+  telegram-bot-api:
+    env_file:
+      - .env
+    image: aiogram/telegram-bot-api:latest
+    container_name: telegram-bot-api
+    volumes:
+      - ./telegram-bot-api-data:/var/lib/telegram-bot-api
+      - ./app:/app
+    ports:
+      - "8081:8081"
+    restart: unless-stopped
+
+
