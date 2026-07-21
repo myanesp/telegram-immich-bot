@@ -50,6 +50,20 @@ if not allowed_user_ids:
 ALLOWED_USER_IDS = [int(user_id.strip()) for user_id in allowed_user_ids.split(",") if user_id.strip()]
 validate_config()
 
+def normalize_immich_api_url(url):
+    """Accept either an Immich server URL or an Immich API URL."""
+    normalized_url = url.rstrip("/")
+    parsed_url = urlsplit(normalized_url)
+    path = parsed_url.path.rstrip("/")
+
+    if path.endswith("/api") or path == "/api":
+        return normalized_url
+
+    api_path = f"{path}/api" if path else "/api"
+    return urlunsplit((parsed_url.scheme, parsed_url.netloc, api_path, parsed_url.query, parsed_url.fragment))
+
+IMMICH_API_URL = normalize_immich_api_url(IMMICH_API_URL)
+
 SUPPORTED_IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.heic', '.heif', '.webp')
 SUPPORTED_EXTENSIONS = SUPPORTED_IMAGE_EXTENSIONS
 SUPPORTED_FILE_TYPES = (
