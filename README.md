@@ -18,8 +18,10 @@ This Docker container provides a simple way to automatically upload files from T
 ## Features
 
 - ✅ Automatic file uploads from Telegram to Immich
-- ✅ Preserves original file metadata (for images sent as Documents)
+- ✅ Supports photos, GIFs/animations, videos, and Immich-supported media documents
+- ✅ Preserves original file metadata where available
 - ✅ User restriction control (only allow specific Telegram user IDs)
+- ✅ Optional custom access-control header for protected Immich deployments
 - ✅ Simple configuration via environment variables
 
 ## How to Run
@@ -46,8 +48,10 @@ services:
     restart: unless-stopped
     environment:
       - TELEGRAM_BOT_TOKEN=your_telegram_bot_token
-      - IMMICH_API_URL=https://your-immich-instance.tld/api
+      - IMMICH_API_URL=https://your-immich-instance.tld
       - IMMICH_API_KEY=your_immich_api_key
+      - "IMMICH_ACCESS_CONTROL_HEADER=Header-Name: header-value"
+      - MEDIA_CACHE_THRESHOLD=100M
       - ALLOWED_USER_IDS=user1_id,user2_id
       - TZ=Europe/Madrid
 ```
@@ -58,8 +62,10 @@ docker run -d \
   --name telegram-immich-bot \
   --restart unless-stopped \
   -e TELEGRAM_BOT_TOKEN=your_telegram_bot_token \
-  -e IMMICH_API_URL=http://your-immich-instance/api \
+  -e IMMICH_API_URL=http://your-immich-instance \
   -e IMMICH_API_KEY=your_immich_api_key \
+  -e IMMICH_ACCESS_CONTROL_HEADER="Header-Name: header-value" \
+  -e MEDIA_CACHE_THRESHOLD=100M \
   -e ALLOWED_USER_IDS=user1_id,user2_id \ 
   ghcr.io/myanesp/telegram-immich-bot:latest # or myanesp/telegram-immich-bot
 ```
@@ -69,13 +75,14 @@ docker run -d \
 | VARIABLE | MANDATORY | DESCRIPTION | DEFAULT |
 |----------|:---------:|-------------------------------------------------------------|---------|
 | TELEGRAM_BOT_TOKEN | ✅ | Your Telegram bot token obtained from @BotFather | - |
-| IMMICH_API_URL | ✅ | Full URL to your Immich API endpoint (can be local or public) (e.g., `http://your-immich-instance:2283/api`) | - |
+| IMMICH_API_URL | ✅ | Full URL to your Immich server or API endpoint (e.g., `http://your-immich-instance:2283` or `http://your-immich-instance:2283/api`) | - |
 | IMMICH_API_KEY | ✅ | API key for authenticating with your Immich instance | - |
+| IMMICH_ACCESS_CONTROL_HEADER | ❌ | Optional extra header for Immich instances behind an access-control proxy, formatted as `Header-Name: header-value` | - |
+| MEDIA_CACHE_THRESHOLD | ❌ | Download files larger than this to a temporary file instead of memory. Supports `KB`, `MB`, `GB`; set `-1` to never cache to disk. | `100M` |
 | ALLOWED_USER_IDS | ✅ | Comma-separated list of Telegram user IDs allowed to use the bot (e.g., `123456789,987654321`) | - |
 
 ## Planned features
 
-- [ ] Upload videos
 - [ ] Multiarch support
 - [ ] Multilingual support
 - [ ] Reduce Docker image size
