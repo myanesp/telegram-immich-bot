@@ -6,8 +6,13 @@ services:
       - IMMICH_API_URL=https://immich.tld
       - IMMICH_API_KEY=xxxxxxxxxx
       - "IMMICH_ACCESS_CONTROL_HEADER=Header-Name: header-value"
-      - MEDIA_CACHE_THRESHOLD=100M
-      - TELEGRAM_BOT_TOKEN=xxx:xxxxxxxxxxx
-      - ALLOWED_USER_IDS=xxxxxx
+      - CALCULATE_HASH_BEFORE_UPLOAD=false
+      - CLEANUP_REPLIES_AFTER=5
+      - TELEGRAM_API_ID=123456
+      - TELEGRAM_API_HASH=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      - TELEGRAM_SESSION_FILE=/data/telegram-immich-bot
+      - TELEGRAM_LISTEN_CHANNEL=me
       - TZ=Europe/Madrid
     image: ghcr.io/myanesp/telegram-immich-bot
+    volumes:
+      - ./data:/data
