@@ -322,19 +322,20 @@ def get_asset_form_data(file_name, file_size, file_created_at, file_modified_at,
     }
 
 
-def post_asset_to_immich(file_name, file_size, file_created_at, file_modified_at, checksum, file_content=None, file_path=None):
+async def post_asset_to_immich_hashed(file_name, file_size, file_created_at, file_modified_at, checksum, file_content=None, file_path=None):
     """Post an asset to Immich from memory or from a temporary file."""
     data = get_asset_form_data(
         file_name, file_size, file_created_at, file_modified_at)
     headers = get_immich_headers({'x-immich-checksum': checksum})
 
-    if file_path:
-        with open(file_path, 'rb') as f:
-            files = {'assetData': (file_name, f)}
-            return requests.post(f"{IMMICH_API_URL}/assets", headers=headers, files=files, data=data)
+    async with httpx.AsyncClient(timeout=None) as http_client:
+        if file_path:
+            with open(file_path, 'rb') as f:
+                files = {'assetData': (file_name, f)}
+                return await http_client.post(f"{IMMICH_API_URL}/assets", headers=headers, files=files, data=data)
 
-    files = {'assetData': (file_name, BytesIO(file_content))}
-    return requests.post(f"{IMMICH_API_URL}/assets", headers=headers, files=files, data=data)
+        files = {'assetData': (file_name, BytesIO(file_content))}
+        return await http_client.post(f"{IMMICH_API_URL}/assets", headers=headers, files=files, data=data)
 
 
 def multipart_escape(value):
@@ -517,11 +518,14 @@ async def reply_with_cleanup(message, text):
     return reply
 
 
-async def upload_media(client, message, file_name, file_type, file_size=None, mime_type=None):
+async def upload_media(client, message, file_name, file_type, file_size=None, mime_type=None, status_message=None):
     """Upload a Telethon media message to Immich."""
     temp_file_path = None
     progress = None
-    status_message = await message.reply(f"⏳ Uploading {file_name} ({format_file_size(file_size)})...")
+    if status_message:
+        await edit_status_message(status_message, f"⏳ Uploading {file_name} ({format_file_size(file_size)})...")
+    else:
+        status_message = await message.reply(f"⏳ Uploading {file_name} ({format_file_size(file_size)})...")
 
     try:
         if not CALCULATE_HASH_BEFORE_UPLOAD:
@@ -562,8 +566,7 @@ async def upload_media(client, message, file_name, file_type, file_size=None, mi
                 file_created_at, file_modified_at = get_created_and_modified_at(
                     temp_file_path, file_type)
                 checksum = calculate_sha1(temp_file_path)
-                response = await asyncio.to_thread(
-                    post_asset_to_immich,
+                response = await post_asset_to_immich_hashed(
                     file_name,
                     file_size,
                     file_created_at,
@@ -577,8 +580,7 @@ async def upload_media(client, message, file_name, file_type, file_size=None, mi
                 file_created_at, file_modified_at = get_created_and_modified_at_from_bytes(
                     file_content, file_type)
                 checksum = calculate_sha1_from_bytes(file_content)
-                response = await asyncio.to_thread(
-                    post_asset_to_immich,
+                response = await post_asset_to_immich_hashed(
                     file_name,
                     file_size,
                     file_created_at,
@@ -594,7 +596,7 @@ async def upload_media(client, message, file_name, file_type, file_size=None, mi
                 progress.finish()
             response_data = response.json()
             if response.status_code == 200 and response_data.get('status') == 'duplicate':
-                await edit_status_message(status_message, f"ℹ️ File {file_name} already exists in Immich ({format_file_size(file_size)}).")
+                await edit_status_message(status_message, f"ℹ️ File {file_name} already exists in Immich ({format_file_size(file_size)}).", cleanup=True)
             else:
                 await edit_status_message(status_message, f"✅ File {file_name} uploaded successfully ({format_file_size(file_size)}).", cleanup=True)
         else:
@@ -619,6 +621,24 @@ async def upload_media(client, message, file_name, file_type, file_size=None, mi
         if temp_file_path and os.path.exists(temp_file_path):
             os.remove(temp_file_path)
             logger.info(f"Cleaned up temporary file: {temp_file_path}")
+
+
+async def upload_worker(client, upload_queue):
+    """Process uploads sequentially in queued message order."""
+    while True:
+        item = await upload_queue.get()
+        try:
+            await upload_media(
+                client,
+                item["message"],
+                item["file_name"],
+                item["file_type"],
+                item["file_size"],
+                item["mime_type"],
+                item["status_message"]
+            )
+        finally:
+            upload_queue.task_done()
 
 
 async def get_immich_status():
@@ -706,7 +726,7 @@ def build_client():
     """Create a Telethon client from a string session or session file."""
     session = StringSession(
         TELEGRAM_SESSION) if TELEGRAM_SESSION else TELEGRAM_SESSION_FILE
-    return TelegramClient(session, TELEGRAM_API_ID, TELEGRAM_API_HASH)
+    return TelegramClient(session, TELEGRAM_API_ID, TELEGRAM_API_HASH, sequential_updates=True)
 
 
 async def main_async():
@@ -730,6 +750,8 @@ async def main_async():
     logger.info(f"{APP_NAME} v{APP_VERSION} started as Telegram user {me.id}")
     logger.info(f"Listening chat: {TELEGRAM_LISTEN_CHANNEL or 'me'}")
     logger.info(f"{immich_status}; logged in as {user_info}")
+    upload_queue = asyncio.Queue()
+    asyncio.create_task(upload_worker(client, upload_queue))
 
     @client.on(events.NewMessage(chats=listen_chat))
     async def on_new_message(event):
@@ -760,7 +782,15 @@ async def main_async():
             await reply_with_cleanup(message, "❌ Unsupported file type. Only images and videos are currently supported.")
             return
 
-        await upload_media(client, message, file_name, file_type, file_size, mime_type)
+        status_message = await message.reply(f"⏳ Queued {file_name} ({format_file_size(file_size)})...")
+        await upload_queue.put({
+            "message": message,
+            "file_name": file_name,
+            "file_type": file_type,
+            "file_size": file_size,
+            "mime_type": mime_type,
+            "status_message": status_message,
+        })
 
     await client.run_until_disconnected()
 

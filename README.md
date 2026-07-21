@@ -18,6 +18,7 @@ This Docker container provides a simple way to automatically upload files from T
 ## Features
 
 - ✅ Automatic file uploads from Telegram to Immich
+- ✅ Processes uploads sequentially in Telegram message order
 - ✅ Supports photos, GIFs/animations, videos, and Immich-supported media documents
 - ✅ Shows upload progress with size, elapsed time, and ETA for streamed uploads
 - ✅ Preserves original file metadata where available
@@ -96,7 +97,7 @@ docker run -d \
 | IMMICH_ACCESS_CONTROL_HEADER | ❌ | Optional extra header for Immich instances behind an access-control proxy, formatted as `Header-Name: header-value` | - |
 | CALCULATE_HASH_BEFORE_UPLOAD | ❌ | Calculate SHA1 locally and send `x-immich-checksum` before upload. When disabled, files are streamed from Telegram to Immich without local buffering. | `false` |
 | MEDIA_CACHE_THRESHOLD | ❌ | Only used when `CALCULATE_HASH_BEFORE_UPLOAD=true`. Hash-first uploads larger than this are downloaded to a temporary file instead of memory. Supports `KB`, `MB`, `GB`; set `-1` to never cache to disk. | `100M` |
-| CLEANUP_REPLIES_AFTER | ❌ | Delete client replies after this many seconds. Set `-1` to keep replies. | `5` |
+| CLEANUP_REPLIES_AFTER | ❌ | Delete non-error client replies after this many seconds. Error replies are kept. Set `-1` to keep all replies. | `5` |
 | ALLOWED_USER_IDS | ❌ | Optional comma-separated list of Telegram sender user IDs allowed to trigger uploads. Leave unset to allow all senders in the listened chat. | - |
 
 ## Session setup
