@@ -1,3 +1,4 @@
-python-telegram-bot==22.1
-requests==2.28.1
-Pillow==11.2.1
+Telethon>=1.44
+httpx>=0.28
+requests>=2.34
+Pillow>=12.3
